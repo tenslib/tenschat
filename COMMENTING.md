@@ -1,0 +1,119 @@
+# Commenting standard
+
+How tenschat's code is commented.
+
+The people who maintain this code may never have read a chat template, Jinja2's documentation or llama.cpp's chat layer.
+Someone who knows Rust should be able to understand the code from its comments: what each piece is for, why it is
+shaped the way it is, and which outside code or documents it follows. The compiler checks some of these rules (see "Lints"
+below). The rest is up to review.
+
+## 1. Every file starts with a module header
+
+Use a `//!` block at the top of each file:
+
+```rust
+//! # A reply's parts: reasoning, answer, tool calls
+//!
+//! What a reply is read into: its reasoning, its answer and its tool calls, each call with a name, an id and
+//! arguments as JSON text whatever form the model wrote them in.
+//!
+//! ```text
+//!   generated text --Format::parse--> Message { reasoning, content, tool_calls }
+//! ```
+//!
+//! ## Not done here
+//!
+//! - Learning how a model writes a call: `wire` does that.
+```
+
+The header says:
+
+1. What the module is for, in plain English.
+2. Where it sits in the flow. Use a small ASCII diagram for the larger modules.
+3. What it deliberately does **not** do, so readers don't go looking for it here.
+
+## 2. Every public item has a doc comment
+
+Use `///` doc comments that cover:
+
+- **Purpose**: one sentence first; `cargo doc` uses it as the summary.
+- **Units and invariants**: bytes or characters; whether text is the whole reply or a beginning of it; whether JSON
+  is a value or its text; what has already been checked.
+- **`# Errors`** for every function that returns `Result`: which errors and when.
+- **`# Panics`** if the function can panic, and why that can only happen through a programming error.
+- **`# Examples`** where a short example makes the use clearer than prose.
+
+Doc comments describe templates, requests and replies for the library's users. Where the code follows another project's
+source, that goes in a plain comment (rule 3).
+
+Private items get comments when their purpose is not obvious from their name and the module header.
+
+## 3. Upstream citations name the source and its commit
+
+When code follows upstream code, name it, pinned to a commit, in a plain `//` comment beside the code, so a
+maintainer can open the same lines:
+
+```rust
+/// Picks the template from GGUF metadata: `tokenizer.chat_template` is the default, and where a file has none,
+/// its `tokenizer.chat_template.tool_use` is, as in llama.cpp.
+// UPSTREAM llama.cpp 7bcbc04fb common/chat.cpp 938-944.
+pub fn from_gguf_metadata(metadata: &Metadata) -> Result<Option<Self>> {
+```
+
+State the behaviour itself in the doc comment as well: the reader should not need the upstream source to know what
+the code does. Where something is derived rather than stated upstream, say so. NOTICE.md credits what is followed.
+
+## 4. Our own decisions are marked
+
+When we choose between reasonable options, and no upstream source makes the choice, write it down:
+
+```rust
+// DECISION: Jinja2's `iterable` test, as transformers renders templates: false for none. minijinja's own says
+// true, and then a guard written for Jinja2 (`tools is iterable and tools | length > 0`) fails on none.
+```
+
+Give the reason and the alternative we rejected. A later maintainer can then revisit the decision knowing what was
+weighed.
+
+## 5. No `unsafe`
+
+The crate forbids `unsafe` code (`unsafe_code = "forbid"` in `Cargo.toml`). A change that seems to need it is a
+reason to talk first.
+
+## 6. Tone
+
+- Write in full sentences, for a reader who is new to the subject.
+- Explain *why*. Don't repeat *what* the next line of code already says.
+- Define a term the first time a file uses it (for example, "a *lazy* grammar holds the reply only from the word
+  that opens a call").
+- Keep comments true. When you change the code, change the comment in the same commit.
+
+## 7. ASCII only
+
+Comments, documentation and Markdown files hold ASCII characters only.
+
+- A diagram is drawn with `-`, `|`, `+`, `>` and `v`; an arrow is `->`.
+- A character the code handles is written as Rust writes it in a literal, `\u{2581}`, or by its code point, U+2581.
+
+Why: a character that looks like an ASCII one and is not (a minus sign, a curly quote, a non-breaking space) cannot be
+told from it by eye, cannot be typed or searched for by the next maintainer, and makes code hosts warn that the file
+"contains ambiguous Unicode characters".
+
+Not covered: string literals and test data, which hold what the program reads and writes, and text a licence requires
+word for word.
+
+`make check` enforces it (`ascii`): a non-ASCII byte after a comment marker on a line of source, or anywhere in a
+Markdown file, fails.
+
+## 8. Lints
+
+`Cargo.toml` sets these, and `make check` enforces them:
+
+| lint | level | why |
+|---|---|---|
+| `missing_docs` | deny | every public item is documented |
+| `unsafe_code` | forbid | rule 5 |
+| `clippy::missing_errors_doc` | warn | rule 2, `# Errors` |
+| `clippy::missing_panics_doc` | warn | rule 2, `# Panics` |
+
+`make check` turns warnings into errors, so in practice all of them must be clean before a commit.

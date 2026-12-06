@@ -1,0 +1,44 @@
+[package]
+name = "tenschat"
+version = "0.4.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Chat templates for language models, rendered safely as transformers renders them, and tool calling: the prompt, the grammar a reply must follow, and the reply read back into text, reasoning and tool calls, with each model's call form learned from its own template."
+license = "MIT OR Apache-2.0"
+authors = ["Nick Reynolds (goldnode)"]
+repository = "https://github.com/tenslib/tenschat"
+keywords = ["chat-template", "tool-calling", "jinja", "llm", "function-calling"]
+categories = ["text-processing", "template-engine"]
+readme = "README.md"
+
+[dependencies]
+# The canonical model (a GGUF file's metadata) and the error type. Named by their gitea URLs; in the side-by-side
+# workspace .cargo/config.toml (a local setting, in no repository) patches them to the sibling checkouts. So are the
+# next three.
+tensformats = { version = "0.3.0" }
+# The grammars a reply must follow, and the JSON-schema converter.
+tensgrammar = { version = "0.2.1" }
+# The special-token strings of a directory's sidecar files.
+tenstok = { version = "0.3.0" }
+# Renders chat templates. Model files ship their chat format as a Jinja2 template; minijinja runs Jinja2
+# in Rust with no access to files, processes or the network, which is the sandbox an untrusted template needs.
+minijinja = { version = "3", default-features = false, features = ["builtins", "loop_controls", "fuel", "preserve_order", "serde", "macros", "multi_template", "std_collections", "adjacent_loop_items", "unicode"] }
+# Python string methods (.strip(), .startswith(), .items(), ...) that real chat templates call, because
+# transformers renders them with Python's Jinja2.
+minijinja-contrib = { version = "3", features = ["pycompat"] }
+# Local time for the chat-template helper strftime_now, which transformers gives templates. Its
+# format codes are those of C strftime, as Python's are.
+chrono = "0.4"
+# Messages written as a template reads them.
+serde = { version = "1", features = ["derive"] }
+# Requests, tool schemas and replies. float_roundtrip and preserve_order as tensformats has them (a schema's
+# properties in their written order, as llama.cpp walks them).
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+
+[lints.rust]
+missing_docs = "deny"
+unsafe_code = "forbid"
+
+[lints.clippy]
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
