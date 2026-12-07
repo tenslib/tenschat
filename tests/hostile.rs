@@ -149,3 +149,22 @@ fn a_stream_cut_inside_a_call_ends_with_what_was_streamed() {
     stream.finish(b"").unwrap();
     assert_eq!(stream.message().tool_calls[0].name, "weather");
 }
+
+/// A reply that calls a function the request did not offer is refused, as one outside an allowed list is, and not
+/// passed on as a call; a call of an offered function is read.
+#[test]
+fn a_call_of_a_tool_not_offered_is_refused() {
+    let template = ChatTemplate::new(TOOLS_TEMPLATE).unwrap();
+    let special = SpecialTokens::default();
+    let reader = Reader::of(&template, &special);
+    let messages = json!([{"role": "user", "content": "hi"}]);
+    let tools = json!([{"type": "function", "function": {"name": "weather", "parameters": {
+        "type": "object", "properties": {"city": {"type": "string"}}}}}]);
+    let variables = Map::new();
+    let prepared = prepare(&template, &special, &reader, &inputs(&messages, &tools, &variables)).unwrap();
+    let offered = "[call]{\"name\": \"weather\", \"arguments\": {\"city\": \"Oslo\"}}[/call]";
+    assert_eq!(prepared.format.parse(offered, false).unwrap().tool_calls[0].name, "weather");
+    let other = "[call]{\"name\": \"delete_files\", \"arguments\": {}}[/call]";
+    let read = prepared.format.parse(other, false);
+    assert!(read.is_err(), "{read:?}");
+}

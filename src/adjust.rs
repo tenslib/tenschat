@@ -12,7 +12,7 @@
 //! ```
 //!
 //! The templates are known by texts their sources hold. Each adjustment follows what the template's own code
-//! expects, as llama.cpp's chat layer gives it too (cited per function; MIT licence, see NOTICE.md).
+//! expects (NOTICE.md credits the code these follow).
 
 use serde_json::Value;
 
@@ -58,8 +58,7 @@ pub(crate) fn is_gemma4(source: &str) -> bool {
 /// The messages as Ministral 3's template reads them: a system or assistant message's content is a list of
 /// blocks, its reasoning first as `{"type": "thinking", "thinking": ...}`, then its text as `{"type": "text",
 /// "text": ...}` (content that is a list already is taken as it is), and it has no `reasoning_content`.
-///
-/// UPSTREAM llama.cpp f6d944f6d5d3 common/parsers/ministral3.cpp 7-43.
+// UPSTREAM llama.cpp f6d944f6d5d3 common/parsers/ministral3.cpp 7-43.
 pub(crate) fn ministral3_messages(messages: &mut Value) {
     for message in messages.as_array_mut().into_iter().flatten() {
         if !matches!(message["role"].as_str(), Some("system" | "assistant")) {
@@ -84,8 +83,7 @@ pub(crate) fn ministral3_messages(messages: &mut Value) {
 /// The messages as TranslateGemma's template reads them: a user message's content is one part, its text (the
 /// text parts joined by line breaks) with the languages to translate from and to, which a request gives as the
 /// template variables `source_lang_code` and `target_lang_code` ("defaulting to en-GB").
-///
-/// UPSTREAM llama.cpp f6d944f6d5d3 common/parsers/translate-gemma.cpp 10-44.
+// UPSTREAM llama.cpp f6d944f6d5d3 common/parsers/translate-gemma.cpp 10-44.
 pub(crate) fn translate_gemma_messages(messages: &mut Value, variables: &serde_json::Map<String, Value>) {
     let language = |name: &str| variables.get(name).and_then(Value::as_str).unwrap_or("en-GB").to_string();
     let (source, target) = (language("source_lang_code"), language("target_lang_code"));
@@ -130,8 +128,7 @@ fn deepseek_version(source: &str) -> (bool, bool) {
 ///
 /// Returns the tools the reply's calls are read with, where they are not the request's own: V4.1 "can declare
 /// tools on a system message instead of top-level 'tools'".
-///
-/// UPSTREAM llama.cpp f6d944f6d5d3 common/parsers/deepseek.cpp 4-131.
+// UPSTREAM llama.cpp f6d944f6d5d3 common/parsers/deepseek.cpp 4-131.
 pub(crate) fn deepseek_before_render(
     source: &str,
     messages: &mut Value,

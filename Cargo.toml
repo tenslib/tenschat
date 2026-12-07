@@ -1,6 +1,6 @@
 [package]
 name = "tenschat"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 rust-version = "1.99"
 description = "Chat templates for language models, rendered safely as transformers renders them, and tool calling: the prompt, the grammar a reply must follow, and the reply read back into text, reasoning and tool calls, with each model's call form learned from its own template."

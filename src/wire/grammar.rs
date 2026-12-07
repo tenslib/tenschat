@@ -15,12 +15,14 @@
 //! reply's first character, and its start rule begins with the text the reply continues (the generation prompt),
 //! which the sampler is given first.
 //!
-//! llama.cpp builds the same grammars for a request: lazy with tools and a free choice, triggered by the word that
-//! starts a call; from the first token for a response format, with the reasoning block optional before the JSON.
-//! That is done here with the learned steps, with three
-//! differences: a call's opening word is a trigger even where llama.cpp builds no grammar (Llama 3.1's bare JSON),
-//! a response format's JSON is not let into a code fence (a fenced answer is still read), and `parallel_tool_calls`
-//! false lets one call through, whatever the form.
+//! The grammars are built with the learned steps: lazy with tools and a free choice, triggered by the word that
+//! starts a call (for a call written as bare JSON too, as Llama 3.1's is); from the first token for a response
+//! format, with the reasoning block optional before the JSON, and the JSON not let into a code fence (a fenced
+//! answer is still read). `parallel_tool_calls` false lets one call through, whatever the form.
+
+// llama.cpp builds the same grammars, with three differences: it builds none for Llama 3.1's bare JSON, it lets a
+// response format's JSON into a code fence, and with `parallel_tool_calls` false it does not hold every form to one
+// call.
 
 use std::collections::BTreeSet;
 

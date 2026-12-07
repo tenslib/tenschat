@@ -11,7 +11,7 @@
 //!                                                     tokens to run    reading, grammar, triggers, tokens to keep
 //! ```
 //!
-//! What reaches the template, and how, is what llama.cpp's chat layer gives it (NOTICE.md).
+//! What reaches the template, and how, follows the code that NOTICE.md credits.
 
 // UPSTREAM llama.cpp f6d944f6d5d3 common/chat.cpp `common_chat_templates_apply_jinja`.
 
@@ -88,8 +88,8 @@ pub struct ChatInputs<'a> {
     /// calls of these only. A named function comes with [`ToolChoice::Required`].
     ///
     /// A named function is a required call restricted to that function; `allowed_tools` is its mode restricted to
-    /// the names listed. Each name must match exactly one of the request's tools. As in llama.cpp, the restriction
-    /// is the grammar's and the parser's: every tool is still rendered into the prompt.
+    /// the names listed. Each name must match exactly one of the request's tools. The restriction is the
+    /// grammar's and the parser's: every tool is still rendered into the prompt.
     pub allowed_tools: Option<&'a [String]>,
     /// Whether several calls may come in one reply; `None` for what the template can render.
     pub parallel_tool_calls: Option<bool>,
@@ -98,13 +98,13 @@ pub struct ChatInputs<'a> {
     /// Whether the reasoning is given apart from the answer.
     pub extract_reasoning: bool,
     /// Whether the model may reason: the template's `enable_thinking`. `None` leaves the variable undefined, so
-    /// that the template's own default holds, as with transformers; llama.cpp's programs give `true` unless told
-    /// otherwise (so a model whose template reasons only when asked, a small Qwen3.5 say, reasons there by
-    /// default).
+    /// that the template's own default holds, as with transformers (so a model whose template reasons only when
+    /// asked, a small Qwen3.5 say, does not reason unless asked).
     ///
     /// DECISION: left undefined unless the request (`chat_template_kwargs.enable_thinking`, or a reasoning effort)
     /// or the program sets it, so that the template's default, which its publisher chose, applies, and a model
     /// answers the same in a program and behind a server.
+    // llama.cpp's programs give `true` unless told otherwise, so such a model reasons there by default.
     pub enable_thinking: Option<bool>,
     /// More variables for the template (an API's `chat_template_kwargs`); they come after the others, so one of
     /// them can replace `enable_thinking` or the date.
@@ -375,16 +375,17 @@ pub fn prepare(
 }
 
 /// `tools` with every function that is not in `allowed` taken out of the grammar and the parser but kept in its
-/// place, so that the others keep their numbers (the `tool-N` rules) as with llama.cpp's
-/// `common_chat_foreach_tool` ("Keep the original tool indices when restricting the parser's tool set").
+/// place, so that the others keep their numbers (the `tool-N` rules).
 ///
-/// DECISION: an entry that is taken out becomes one without a `function`, which every handler steps over, as
-/// llama.cpp's `foreach_function` does. llama.cpp restricts only in the builders that call `common_chat_foreach_tool`
-/// (the generic JSON and tagged forms); here every family's handler is restricted, as a named tool asks.
+/// DECISION: an entry that is taken out becomes one without a `function`, which every handler steps over. Every
+/// family's handler is restricted, as a named tool asks.
 ///
 /// # Errors
 ///
 /// "tool_choice function name must match exactly one supplied tool".
+// llama.cpp's `common_chat_foreach_tool` keeps the indices too ("Keep the original tool indices when restricting
+// the parser's tool set") and steps over an entry without a `function` as its `foreach_function` does; it restricts
+// only in the builders that call `common_chat_foreach_tool` (the generic JSON and tagged forms).
 fn allowed_only(tools: &Value, allowed: &[String]) -> Result<Value, String> {
     let all = tools.as_array().map(Vec::as_slice).unwrap_or_default();
     let name = |tool: &Value| tool["function"]["name"].as_str().map(str::to_string);

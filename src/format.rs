@@ -162,6 +162,13 @@ impl Format {
         // like any other.
         let json = inputs.json_schema.is_some() && !envelope;
         let schemas = tools.then(|| inputs.tools.clone());
+        // A reply is read with the tools the request offered: a call of a function not among them is refused, as one
+        // outside an allowed list is, rather than passed on as if it had been offered.
+        let offered = || -> Vec<String> {
+            let tools = inputs.tools.as_array().map_or(&[][..], Vec::as_slice);
+            tools.iter().filter_map(|tool| tool.pointer("/function/name")?.as_str().map(str::to_string)).collect()
+        };
+        let allowed = allowed.or_else(|| tools.then(offered));
         let own =
             Own { wire: std::sync::Arc::clone(&wire), tools, allowed, apart: inputs.extract_reasoning, json, schemas };
         let mut format = Format {
@@ -258,8 +265,8 @@ impl Format {
     }
 }
 
-/// What a reply gained since it was last read: more reasoning, more answer, or more of a tool call (llama.cpp's
-/// `common_chat_msg_diff`).
+/// What a reply gained since it was last read: more reasoning, more answer, or more of a tool call.
+// As llama.cpp's `common_chat_msg_diff`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Delta {
     /// More reasoning.
@@ -293,7 +300,7 @@ fn string_diff(last: &str, current: &str) -> Result<String, String> {
     }
 }
 
-/// What `new` has that `previous` had not, as deltas to send on (llama.cpp's `compute_diffs`).
+/// What `new` has that `previous` had not, as deltas to send on.
 ///
 /// A delta is new content, new reasoning, or part of a tool call: its index, with its id and name when the call
 /// first appears, then the pieces of its arguments as they come. This is how the OpenAI chat API streams a reply.
@@ -301,6 +308,7 @@ fn string_diff(last: &str, current: &str) -> Result<String, String> {
 /// # Errors
 ///
 /// A reply read anew that is no continuation of what was read before: fewer calls, another name, other text.
+// As llama.cpp's `compute_diffs`.
 pub fn deltas(previous: &Message, new: &Message) -> Result<Vec<Delta>, String> {
     let mut deltas = Vec::new();
     if previous.reasoning != new.reasoning {
@@ -334,7 +342,8 @@ pub fn deltas(previous: &Message, new: &Message) -> Result<Vec<Delta>, String> {
     Ok(deltas)
 }
 
-/// A reply being generated, read again with each piece (llama.cpp's `common_chat_session`).
+/// A reply being generated, read again with each piece.
+// As llama.cpp's `common_chat_session`.
 #[derive(Debug)]
 pub struct ReplyStream<'f> {
     format: &'f Format,

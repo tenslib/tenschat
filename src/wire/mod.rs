@@ -16,10 +16,12 @@
 //! the model writes between one hole and the next. One JSON value holding the call, a name followed by a JSON
 //! object, and a piece of text for each argument are all the same thing here: different holes, different steps.
 //!
-//! llama.cpp writes a handler for each family of models, chosen by texts in the template's source, and analyses
-//! the other templates by rendering them. Here the forms are not written per family: each is learned from its
-//! template, and a reply written in any of them reads to the same calls (checked by the maintainers against replies
-//! recorded from llama.cpp).
+//! The forms are not written per family of models: each is learned from its template, and one reader takes a
+//! reply written in any of them apart into its calls.
+
+// llama.cpp writes a handler for each family of models, chosen by texts in the template's source, and analyses
+// the other templates by rendering them; the maintainers check that the calls read here are the same, against
+// replies recorded from llama.cpp.
 
 use serde_json::{Map, Value, json};
 use tensgrammar::json_schema::{Types, properties};

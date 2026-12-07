@@ -4,7 +4,7 @@
 //! write one (they only list the tools), and some models write a call another way than their template shows an
 //! earlier one. For those the form is given here, in the same language everything else is in: a small chat template
 //! of our own that writes a call as the model does, which is then learned like any other. Each was written from
-//! the form its models are seen to write (and llama.cpp's parser for them reads); none is a model's template.
+//! the form its models are seen to write; none is a model's template.
 //!
 //! A form applies when the prompt its model's template renders for a request with tools holds every text of
 //! `when`: what the template shows, not what its source says.

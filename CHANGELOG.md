@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.1
+
+- A reply that calls a function the request did not offer is refused (the reading fails with the function's name),
+  as a call outside an `allowed_tools` list already was, instead of being passed on as a call. Generation is
+  unchanged: the request's tools hold the grammar as before. On llama.cpp's 83 shipped templates the readings are
+  otherwise unchanged.
+- The documentation describes the library in its own terms.
+
 ## 0.4.0
 
 The first public release.

@@ -12,7 +12,7 @@
 //! ```
 //!
 //! The rendered text is tokenised without adding special tokens for a model directory, as transformers does it (the
-//! template writes BOS itself); for a GGUF file the vocabulary adds its BOS, as in llama.cpp. That is the caller's
+//! template writes BOS itself); for a GGUF file the vocabulary adds its BOS. That is the caller's
 //! to do.
 //!
 //! ## What a template is given
@@ -130,7 +130,7 @@ impl serde::Serialize for Message {
 /// K2-Horizon's template ends its generation prompt with `<|ifm|im_start|>assistant`, a line break, `<ifm|think>`
 /// and a line break for the reasoning effort 'high' (its default), so a reply starts inside the block; and it
 /// raises for an earlier assistant turn without a thinking field. So the text before the closing tag is the
-/// reasoning and the rest the content, as llama.cpp splits it. The tag is the one the rendered prompt opened, so
+/// reasoning and the rest the content. The tag is the one the rendered prompt opened, so
 /// that of the requested effort, and only it is looked for. Other templates (Qwen3's splits `<think>` itself) keep
 /// the whole reply as content.
 pub const OPENED_REASONING: [(&str, &str); 3] = [
@@ -165,7 +165,7 @@ const REASONING_BLOCKS: [(&str, &str); 4] = [
 /// DECISION: where the template engines differ, templates have Jinja2's meaning, as transformers runs them: a
 /// string added to none or to an undefined value is an error, `in` with an undefined operand is false, and `in`
 /// between lists tests membership. `append` and `pop` on lists the template itself made are allowed, as plain
-/// Jinja2 and llama.cpp allow them, since they cannot change the objects passed in; transformers refuses them.
+/// Jinja2 allows them, since they cannot change the objects passed in; transformers refuses them.
 #[derive(Debug, Default)]
 struct GrowingList(std::sync::Mutex<Vec<Value>>);
 
@@ -336,7 +336,7 @@ impl Message {
     /// whole; Qwen3's template, for one, takes its `<think>` block out of the content itself.
     ///
     /// This is the publisher's template's reading (content is the final channel's text; `thinking` may be given
-    /// and is not rendered for earlier turns) and llama.cpp's split into the same parts. The commentary preambles
+    /// and is not rendered for earlier turns). The commentary preambles
     /// that come with tool calls are not kept.
     pub fn assistant_reply(reply: &str) -> Self {
         Message::assistant_reply_after("", reply)
@@ -370,8 +370,8 @@ impl Message {
 
 /// A reply in gpt-oss's harmony form, `<|channel|>analysis<|message|>REASONING<|end|><|start|>assistant
 /// <|channel|>final<|message|>ANSWER`: (REASONING, ANSWER), the answer without a closing `<|end|>` or
-/// `<|return|>`. A reply that stopped inside its analysis (no final channel) is (REASONING, ""), as llama.cpp's
-/// parser gives it, so that it can go back to the template. `None` for a reply in neither form.
+/// `<|return|>`. A reply that stopped inside its analysis (no final channel) is (REASONING, ""), so that it can
+/// go back to the template. `None` for a reply in neither form.
 pub fn harmony_parts(reply: &str) -> Option<(&str, &str)> {
     const FINAL: &str = "<|channel|>final<|message|>";
     const ANALYSIS: &str = "<|channel|>analysis<|message|>";
@@ -625,7 +625,7 @@ impl ChatTemplate {
     /// [`ChatTemplate::render`] with more variables for the template to read, such as `enable_thinking` (Qwen3's
     /// template writes an empty reasoning block when it is false, so the model answers at once).
     ///
-    /// llama.cpp's server takes them in a chat request as `chat_template_kwargs` (`{"enable_thinking": false}`).
+    /// A server can take them in a chat request as `chat_template_kwargs` (`{"enable_thinking": false}`).
     /// DECISION: a variable named as one of the
     /// template's own inputs (`messages`, `add_generation_prompt`, `tools`, the special tokens) does not replace
     /// it: those are the request's, given in their own fields.
@@ -652,14 +652,15 @@ impl ChatTemplate {
     ///
     /// The request's tools (OpenAI function objects) are given to the template as the variable `tools`, unchanged.
     ///
-    /// The variables are set as llama.cpp's chat layer sets them, which is not quite as transformers does:
-    /// `tools` is defined only when there are tools, `add_generation_prompt` only when it is true, and there is
-    /// no `documents`. A template that says "true unless it is defined" therefore writes its generation prompt
-    /// either way, and llama.cpp reads an empty generation prompt from it.
+    /// The variables are not quite set as transformers sets them: `tools` is defined only when there are tools,
+    /// `add_generation_prompt` only when it is true, and there is no `documents`. A template that says "true
+    /// unless it is defined" therefore writes its generation prompt either way.
     ///
     /// # Errors
     ///
     /// As [`ChatTemplate::render`].
+    // The variables are set as llama.cpp's chat layer sets them; llama.cpp reads an empty generation prompt from
+    // such a template.
     pub fn render_json(
         &self,
         messages: &serde_json::Value,
@@ -709,7 +710,7 @@ impl ChatTemplate {
     }
 
     /// Picks the template from GGUF metadata: `tokenizer.chat_template` is the default, and where a file has none,
-    /// its `tokenizer.chat_template.tool_use` is, as in llama.cpp.
+    /// its `tokenizer.chat_template.tool_use` is.
     ///
     /// Returns `None` if the file has no template.
     ///
@@ -726,8 +727,10 @@ impl ChatTemplate {
     }
 
     /// The template a GGUF file names for requests with tools, `tokenizer.chat_template.tool_use`, where it has
-    /// one (Hermes and Command R files do): llama.cpp renders a request that has tools with it, and passes over
-    /// one that does not parse ("failed to parse tool use chat template (ignoring it)"), as this does.
+    /// one (Hermes and Command R files do), for rendering a request that has tools. A template that does not
+    /// parse is passed over (`None`).
+    // llama.cpp renders a request that has tools with it, and passes over one that does not parse ("failed to
+    // parse tool use chat template (ignoring it)").
     // UPSTREAM llama.cpp 7bcbc04fb common/chat.cpp 1501-1503.
     pub fn tool_use_from_gguf_metadata(metadata: &Metadata) -> Option<Self> {
         let source = metadata.get("tokenizer.chat_template.tool_use").and_then(|v| v.as_str())?;
@@ -1186,9 +1189,10 @@ mod tests {
         assert_eq!(rendered, "<system>Be brief.<user>[picture][picture]What is this?<assistant>A cat.");
     }
 
-    /// Where llama.cpp's template engine and Jinja2 differ, templates are rendered as Jinja2 renders them: `in`
-    /// with an undefined operand is false, `in` between lists looks for the list as a member, and
-    /// a string added to nothing is an error (llama.cpp reads the nothing as '').
+    /// Where template engines differ, templates are rendered as Jinja2 renders them: `in` with an undefined
+    /// operand is false, `in` between lists looks for the list as a member, and a string added to nothing is an
+    /// error.
+    // llama.cpp's template engine reads the nothing as ''.
     #[test]
     fn templates_have_jinja2s_meaning_where_llama_cpp_differs() {
         let render = |source: &str| {

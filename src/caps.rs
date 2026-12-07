@@ -2,8 +2,8 @@
 //!
 //! Templates differ in what they read of a conversation: some render tools and tool calls and some do not, some
 //! expect a call's arguments as an object and some as JSON text, some have no system role. A server has to give
-//! each template its messages in the form it reads. llama.cpp finds this out by rendering small test
-//! conversations and looking at which of their values the template used; this does the same.
+//! each template its messages in the form it reads. This module finds that out by rendering small test
+//! conversations and looking at which of their values the template used.
 //!
 //! ```text
 //!   template + a test conversation whose values are watched --render--> which values were read?
@@ -18,9 +18,8 @@
 //! reads them as one and as the text to one that does not; and a request that does not say whether several calls
 //! may come at once gets what its template can render.
 //!
-//! In llama.cpp a value counts as used when the template looks it up, tests it, iterates it or writes it out, which
-//! its own template engine records; here the test conversation's objects and arrays are given to minijinja as
-//! objects that record every member looked up in them.
+//! A value counts as used when the template looks it up: the test conversation's objects and arrays are given to
+//! minijinja as objects that record every member looked up in them.
 
 // UPSTREAM llama.cpp f6d944f6d5d3 common/jinja/caps.cpp (`caps_get`): the test conversations and what each tells.
 
@@ -141,8 +140,9 @@ fn probe(template: &super::ChatTemplate, messages: serde_json::Value, tools: ser
 }
 
 /// A conversation with a tool call and its result; `arguments` is the call's arguments, and `second` adds a second
-/// call to the same message. The values are llama.cpp's, on purpose: a template may test them (Mistral's wants an
-/// id of nine characters), and the answers should be the same as llama.cpp's.
+/// call to the same message. The values are fixed on purpose: a template may test them (Mistral's wants an id of
+/// nine characters, as `call00001` is).
+// The values are llama.cpp's, so that the answers match its.
 fn tool_conversation(arguments: &serde_json::Value, second: bool) -> serde_json::Value {
     let call = |id: &str| json!({"id": id, "type": "function", "function": {"name": "tool1", "arguments": arguments}});
     let mut calls = vec![call("call00001")];
@@ -225,11 +225,12 @@ impl Caps {
 }
 
 /// Gives every tool call of `messages` its arguments as an object where they are JSON text: for a template that
-/// reads them as an object ([`Caps::supports_object_arguments`]; llama.cpp's `func_args_not_string`).
+/// reads them as an object ([`Caps::supports_object_arguments`]).
 ///
 /// # Errors
 ///
 /// Arguments that are not JSON.
+// As llama.cpp's `func_args_not_string`.
 pub(crate) fn arguments_as_objects(messages: &mut serde_json::Value) -> Result<(), String> {
     for message in messages.as_array_mut().into_iter().flatten() {
         let calls = message.get_mut("tool_calls").and_then(serde_json::Value::as_array_mut);

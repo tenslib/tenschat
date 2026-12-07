@@ -1,9 +1,8 @@
 //! # The generic tool form: tool calls for a model whose chat template has none
 //!
 //! A chat template that neither shows a request's tools to its model nor renders tool calls leaves a server two
-//! ways: to answer as if no tools were given (what llama.cpp's server does today, and what transformers does), or
-//! to refuse. Neither helps a program that needs the call. Until early 2026 llama.cpp had a third, its "generic"
-//! format, which this module follows:
+//! ways: to answer as if no tools were given (what transformers does), or to refuse. Neither helps a program that
+//! needs the call. This module gives a third, the generic form:
 //!
 //! ```text
 //!   the tools        --> text added to the system message: an instruction, and the tools as JSON
@@ -44,10 +43,12 @@ use serde_json::{Map, Value, json};
 
 use super::reply::{ToolCall, tool_parameters};
 
-/// What the system message says of the envelope (llama.cpp's own words).
+/// What the system message says of the envelope.
+// The words are llama.cpp's.
 pub const INSTRUCTION: &str = "Respond in JSON format, either with `tool_call` (a request to call tools) or with `response` reply to the user's request";
 
-/// What the system message says of the tools: minja's words, and the tools as indented JSON.
+/// What the system message says of the tools, and the tools as indented JSON.
+// The words are minja's.
 fn tools_text(tools: &Value) -> String {
     let listed = serde_json::to_string_pretty(tools).unwrap_or_default();
     format!("You can call any of the following tools to satisfy the user's requests: {listed}")

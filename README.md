@@ -92,14 +92,13 @@ not limit: the sandbox keeps a template from the system, not from the process it
 
 Templates render as transformers renders them (Jinja2's meaning where engines differ). For a request with tools,
 the messages, the grammar and the reading of the reply give what llama.cpp's chat layer gives for the same model,
-which the maintainers check against replies recorded from llama.cpp; the forms themselves are learned, not copied
-from llama.cpp's handlers. NOTICE.md credits the code this follows.
+which the maintainers check against recorded replies; the forms themselves are learned from each template, not
+written per family. NOTICE.md credits the code this follows.
 
 ## Alternatives
 
 For rendering templates alone, minijinja with minijinja-contrib's Python compatibility is what tenschat itself uses.
-Inference servers such as llama.cpp's and vLLM have tool calling built in, with a parser written for each family
-of models.
+Inference servers such as vLLM have tool calling built in, with a parser written for each family of models.
 
 ## Checks
 
