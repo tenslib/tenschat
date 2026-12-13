@@ -168,3 +168,14 @@ fn a_call_of_a_tool_not_offered_is_refused() {
     let read = prepared.format.parse(other, false);
     assert!(read.is_err(), "{read:?}");
 }
+
+#[test]
+fn a_template_that_fails_says_why_once() {
+    let template = ChatTemplate::new("{{ raise_exception('boom') }}").unwrap();
+    let special = SpecialTokens::default();
+    let reader = Reader::of(&template, &special);
+    let messages = json!([{"role": "user", "content": "hi"}]);
+    let variables = Map::new();
+    let why = prepare(&template, &special, &reader, &inputs(&messages, &json!(null), &variables)).unwrap_err();
+    assert!(why.contains("boom") && !why.contains("not supported"), "{why}");
+}

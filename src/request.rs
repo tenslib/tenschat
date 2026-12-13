@@ -320,7 +320,12 @@ pub fn prepare(
     // none.
     let tools = (has_tools && !generic_tools).then_some(inputs.tools);
     let render = |add_generation_prompt: bool| {
-        template.render_json(&messages, tools, add_generation_prompt, special, &variables).map_err(|e| e.to_string())
+        // The failure's own words: the caller says what kind of failure it is (an unsupported template, here), so
+        // a message already saying so would say it twice.
+        template.render_json(&messages, tools, add_generation_prompt, special, &variables).map_err(|e| match e {
+            crate::error::Error::Unsupported { detail, .. } => detail,
+            other => other.to_string(),
+        })
     };
     let (mut prompt, without) = (render(true)?, render(false)?);
     let shared = prompt.bytes().zip(without.bytes()).take_while(|(a, b)| a == b).count();

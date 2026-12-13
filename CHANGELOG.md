@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.2
+
+- Built on tensformats 0.3.3, tenstok 0.3.3 and tensgrammar 0.2.5 (was 0.3.0, 0.3.0 and 0.2.1). No change to this
+  crate's API.
+
+- A chat template that fails on a request says why once: `prepare`'s message no longer carries the words "not
+  supported", which the caller's error adds (a server's answer read "not supported: not supported: ...").
+
 ## 0.4.1
 
 - A reply that calls a function the request did not offer is refused (the reading fails with the function's name),
