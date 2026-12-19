@@ -1,6 +1,6 @@
 [package]
 name = "tenschat"
-version = "0.4.3"
+version = "0.4.4"
 edition = "2024"
 rust-version = "1.99"
 description = "Chat templates for language models, rendered safely as transformers renders them, and tool calling: the prompt, the grammar a reply must follow, and the reply read back into text, reasoning and tool calls, with each model's call form learned from its own template."
@@ -15,11 +15,11 @@ readme = "README.md"
 # The canonical model (a GGUF file's metadata) and the error type. Named by their gitea URLs; in the side-by-side
 # workspace .cargo/config.toml (a local setting, in no repository) patches them to the sibling checkouts. So are the
 # next three.
-tensformats = { version = "0.3.4" }
+tensformats = { version = "0.3.5" }
 # The grammars a reply must follow, and the JSON-schema converter.
 tensgrammar = { version = "0.2.5" }
 # The special-token strings of a directory's sidecar files.
-tenstok = { version = "0.3.4" }
+tenstok = { version = "0.3.5" }
 # Renders chat templates. Model files ship their chat format as a Jinja2 template; minijinja runs Jinja2
 # in Rust with no access to files, processes or the network, which is the sandbox an untrusted template needs.
 minijinja = { version = "3", default-features = false, features = ["builtins", "loop_controls", "fuel", "preserve_order", "serde", "macros", "multi_template", "std_collections", "adjacent_loop_items", "unicode"] }
