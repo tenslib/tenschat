@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- Built on tensformats 0.4.0 and tenstok 0.4.0 (was 0.3.5 and 0.3.5), with tensmem 0.12.0, tensmath-cuda 0.3.0 and
+  tensmath 0.2.0 under them: breaking, since tenschat's API carries tensformats' error and metadata types. Nothing else
+  in tenschat changed.
+
 ## 0.4.4
 
 - Built on tensformats 0.3.5 and tenstok 0.3.5 (was 0.3.4 and 0.3.4), with tensmem 0.11.3, tensmath-cuda 0.2.9 and
