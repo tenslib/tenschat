@@ -1,35 +1,26 @@
 # tenschat
 
-Chat templates and tool calling for language models. A model is trained on conversations written in one exact
-format, which it ships as a Jinja2 chat template; tenschat renders a conversation through it as transformers does.
-For a request with tools, it gives the prompt, the grammar that holds the model's reply to a well-formed call, and
-the reply read back into its text, its reasoning and its tool calls, whole or as it streams.
+Chat templates and tool calls for language models.
 
-One of the [tenslib](https://github.com/tenslib) libraries for running language models in Rust.
+A model learns to chat from conversations written in one exact format, and every family of models uses a different one. Get it slightly
+wrong and the model gets worse, often without any sign of why. The format comes with the model, as a template. tenschat uses that to
+write the prompt, and to work out how the model calls tools.
 
-- **Chat templates, safely:** templates come from model files and are untrusted. They are run by
-  [minijinja](https://github.com/mitsuhiko/minijinja), which cannot reach files, processes or the network, with a
-  fixed amount of work, so a template that loops forever is stopped. Where Jinja2 and other engines differ,
-  templates have Jinja2's meaning, as transformers runs them.
-- **A model's tool-call form is learned from its template:** the template is asked to show made-up calls, the
-  marks around them are found in what it renders, and the description that comes out is checked by reading back
-  calls it has not seen. One reader and one grammar maker serve every form learned so: one JSON object between
-  tags, a name and then JSON, an element for each argument, Python-style keyword arguments. A model whose template
-  never shows a call, or shows one in another form than the model writes, has its form written out as a small
-  template of tenschat's own, learned the same way.
-- **Messages in the shape the template reads:** what a template can take (tools, tool calls, arguments as objects
-  or text, a system role, several calls at once) is found by rendering test conversations, and the request's
-  messages are given to it accordingly. A template with no place for tools gets a generic form: the tools described
-  in the system message and the reply held to a JSON envelope.
-- **Grammars:** lazy with a free choice (the reply is free until the word that opens a call), from the first
-  character when a call is required or the answer must fit a JSON schema; GBNF for
-  [tensgrammar](https://github.com/tenslib/tensgrammar).
-- **Replies read as they stream:** `ReplyStream` turns the text as it arrives into deltas of content, reasoning and
-  tool calls, as the OpenAI chat API streams them.
+It's one of the [tenslib](https://github.com/tenslib) libraries, a spare time project I started to learn how language models work.
+It works on its own too.
+
+- **Chat templates that match:** you get the same text as Hugging Face's transformers.
+- **Safe to run:** a template is a little program out of somebody else's file. It can't reach your files, other programs or the
+  network, and one that loops forever is stopped. ([minijinja](https://github.com/mitsuhiko/minijinja) does the running.)
+- **Tool calls for models it's never seen:** instead of a parser for every family, it learns the format from the template (below).
+- **Tools for models without them:** if the template has no place for tools, they're described in the system message, and the model
+  answers in a simple JSON form.
+- **Replies read as they arrive:** `ReplyStream` splits the text into the answer, the thinking and the tool calls, the way OpenAI's API
+  streams them.
 
 ```toml
 [dependencies]
-tenschat = "0.4"
+tenschat = "0.5"
 serde_json = "1"
 ```
 
@@ -76,35 +67,46 @@ assert_eq!(reply.tool_calls[0].name, "weather");
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-`ChatTemplate::render` renders a plain conversation (`Message`s); `ChatTemplate::from_gguf_metadata` takes a GGUF
-file's template. A model directory's templates and special tokens are read by
-[tenstok](https://github.com/tenslib/tenstok) (`hf_sidecars`).
+For a plain conversation, use `ChatTemplate::render`. `ChatTemplate::from_gguf_metadata` gets the template from a GGUF file, and
+[tenstok](https://github.com/tenslib/tenstok) (`hf_sidecars`) from a Hugging Face folder.
 
-## What it does not do
+## How it learns a model's tool calls
 
-It does not run a model or tokenise: the prompt is text, and the grammar is GBNF text for a sampler to enforce.
-It does not fetch templates. A template whose call form can neither be learned nor is written out here gets no
-grammar for calls and no reading of them (a call the model writes comes back as text), and a request that requires
-a call is refused for it. A template can still nest values deeply enough to run out of stack, which minijinja does
-not limit: the sandbox keeps a template from the system, not from the process it runs in.
+It asks the template to write out some made-up calls, and looks at what comes out: which marks go round a call, and how the name and
+arguments are written. Then it checks itself, by reading back calls it hasn't seen yet.
 
-## Compatibility
+That covers the ways models do it: one JSON object between tags, a name followed by JSON, an element for each argument, or something
+like a Python function call. A few templates never show a call, or show it differently from how the model really writes them. For those
+there's a small template of tenschat's own, which it learns from in the same way.
 
-Templates render as transformers renders them (Jinja2's meaning where engines differ). For a request with tools,
-the messages, the grammar and the reading of the reply give what llama.cpp's chat layer gives for the same model,
-which the maintainers check against recorded replies; the forms themselves are learned from each template, not
-written per family. NOTICE.md credits the code this follows.
+It finds out what else a template can take in a similar way (a system message, several calls at once, arguments as text or as
+objects), by trying it with test conversations.
 
-## Alternatives
+For each request you also get a grammar in GBNF, for [tensgrammar](https://github.com/tenslib/tensgrammar), that makes sure a call is
+written properly. If the model is free to choose, the grammar only starts when a call does. If it has to call something, or the answer
+has to fit a JSON schema, it applies from the first character.
 
-For rendering templates alone, minijinja with minijinja-contrib's Python compatibility is what tenschat itself uses.
-Inference servers such as vLLM have tool calling built in, with a parser written for each family of models.
+## What it doesn't do
 
-## Checks
+- It doesn't run a model or make tokens. The prompt and the grammar are text, for you to pass on.
+- It doesn't download templates.
+- If it can't work out how a model writes its calls, they come back as ordinary text. If you asked for a call to be required, you get
+  an error.
+- A template can still nest values so deeply that your program runs out of stack, which minijinja doesn't limit. So it's kept away from
+  your system, but it could crash the program it runs in.
 
-`make check`: formatting, clippy, docs and tests. CI runs the same for each push and pull request. The tests use
-chat templates written for them, one for each way of writing a call or laying out a turn; none is a model's. It
-needs Rust 1.99 or later. The comment standard is in [COMMENTING.md](COMMENTING.md).
+## Compared with others
+
+For tools, you get the same messages, grammar and reading of the reply as llama.cpp gives for the same model. I check that against
+recorded replies. [NOTICE.md](NOTICE.md) credits the code it follows.
+
+If you only want to render templates, minijinja with minijinja-contrib's Python support is what tenschat uses itself. Servers such as
+vLLM have tool calls built in, with a parser for each family of models.
+
+## Working on it
+
+`make check` runs everything: formatting, clippy, docs and tests. You need Rust 1.99 or later. How comments are written is in
+[COMMENTING.md](COMMENTING.md). The tests use templates I wrote for them, one for each way of doing things, and none from real models.
 
 ## Licence
 
