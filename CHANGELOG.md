@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- **Fixed: thinking and tool calls of models that mark them in square brackets** (`[THINK]`, `[TOOL_CALLS]`, `[ARGS]`: Mistral's).
+  Where the marks are tokens of their own kind, as in NemoChonk Nano, they were left out of the reply's text, so its thinking came
+  out as part of the answer and its calls as nothing. `preserved_tokens` names them now, as it does marks such as `<think>`.
+
 ## 0.5.0
 
 - Built on tensformats 0.4.0 and tenstok 0.4.0 (was 0.3.5 and 0.3.5), with tensmem 0.12.0, tensmath-cuda 0.3.0 and

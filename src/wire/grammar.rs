@@ -465,8 +465,10 @@ fn turn_end(wire: &Wire) -> String {
     if close.is_empty() { String::new() } else { format!("({})?", literal(close)) }
 }
 
-/// The marks of a form: every `<...>` in its steps and its layout, and the reasoning's own. A reply is read by
-/// them, so they must come out of the tokenizer as text whether a grammar holds the generation or not.
+/// The marks of a form: every `<...>` in its steps and its layout, and the reasoning's own, and every mark in square
+/// brackets as Mistral's models write them (`[TOOL_CALLS]`, `[/THINK]`). A reply is read by them, so they must come out of
+/// the tokenizer as text whether a grammar holds the generation or not. Which of them are tokens is the tokenizer's to say:
+/// text that only looks like a mark is kept out there.
 #[must_use]
 pub fn preserved(wire: &Wire) -> Vec<String> {
     let mut texts: Vec<String> = Vec::new();
@@ -480,14 +482,43 @@ pub fn preserved(wire: &Wire) -> Vec<String> {
     }
     let mut marks: Vec<String> = Vec::new();
     for text in &texts {
-        let mut rest = text.as_str();
-        while let Some(open) = rest.find('<') {
-            let Some(close) = rest[open..].find('>') else { break };
-            let mark = &rest[open..=open + close];
-            if !mark.contains(char::is_whitespace) && mark.len() > 2 && !marks.iter().any(|known| known == mark) {
+        for mark in marks_in(text) {
+            if !marks.iter().any(|known| known == mark) {
                 marks.push(mark.to_string());
             }
+        }
+    }
+    marks
+}
+
+/// The marks in `text`, in order: `<...>` without white space, and `[...]` of capital letters, digits and `_`, with or
+/// without a `/` first.
+fn marks_in(text: &str) -> Vec<&str> {
+    let mut marks = Vec::new();
+    let mut rest = text;
+    while let Some(open) = rest.find(['<', '[']) {
+        let angle = rest[open..].starts_with('<');
+        let Some(close) = rest[open..].find(if angle { '>' } else { ']' }) else {
+            rest = &rest[open + 1..];
+            continue;
+        };
+        let mark = &rest[open..=open + close];
+        let name = &mark[1..mark.len() - 1];
+        let is_mark = if angle {
+            !name.is_empty() && !name.contains(char::is_whitespace)
+        } else {
+            let name = name.strip_prefix('/').unwrap_or(name);
+            name.starts_with(|c: char| c.is_ascii_uppercase())
+                && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        };
+        if is_mark {
+            marks.push(mark);
             rest = &rest[open + close + 1..];
+        } else if angle {
+            rest = &rest[open + close + 1..];
+        } else {
+            // A list or an array: a mark may begin inside it.
+            rest = &rest[open + 1..];
         }
     }
     marks
@@ -647,6 +678,14 @@ mod tests {
     fn read_names(wire: &Wire, text: &str) -> Vec<String> {
         let asked = Asked { tools: true, apart: true, ..Asked::default() };
         read_reply(wire, &asked, "", text).unwrap().calls.into_iter().map(|call| call.name).collect()
+    }
+
+    #[test]
+    fn marks_in_angle_and_square_brackets_are_found() {
+        assert_eq!(marks_in("<tool_call>\n{\"name\": "), ["<tool_call>"]);
+        assert_eq!(marks_in("[TOOL_CALLS]get[ARGS]"), ["[TOOL_CALLS]", "[ARGS]"]);
+        assert_eq!(marks_in("[/THINK] [[THINK]"), ["[/THINK]", "[THINK]"]);
+        assert_eq!(marks_in("a < b [{\"x\": [1, 2]}] [a] [] <> [NOT ONE] <|end|>"), ["<|end|>"]);
     }
 
     #[test]
