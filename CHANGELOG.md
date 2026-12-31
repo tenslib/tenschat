@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.2
+
+Three faults in the calls of models that write arguments as literals of their own, as the Gemma 4 models do:
+
+- **A call of a tool without parameters** was refused where the reply ends before what the template writes after a call (`items{}`): "none of 2 steps
+  follows".
+- **An object or a list among the arguments** was cut off at its first comma while the grammar held the reply, and the arguments came out as JSON that does not
+  close. The grammar now holds such a value to where it closes, and a number, a boolean, an object and a list each to its kind.
+- **Arguments are held to the order the model writes them in** where its template sorts them by name. Held to the order of the tool's schema, an argument that
+  need not be given could no longer be given once a later one was written.
+
 ## 0.5.1
 
 - **Fixed: thinking and tool calls of models that mark them in square brackets** (`[THINK]`, `[TOOL_CALLS]`, `[ARGS]`: Mistral's).

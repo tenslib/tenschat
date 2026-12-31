@@ -257,13 +257,43 @@ impl Maker<'_> {
         }
     }
 
+    /// The rule of a value written as a literal of the form's own (keys without marks, strings between the marks `quotes`), of
+    /// the kinds given: an object or a list to where it closes, whatever commas and braces it holds. What is in it is the
+    /// model's to say; the reader takes every such literal apart ([`literal`](super::literal)).
+    fn literal_value(&mut self, quotes: &(String, String), kinds: Types) -> String {
+        if self.made.insert("literal-value".to_string()) {
+            let inner = self.builder.add_until("literal-inner", &quotes.1);
+            let string = format!("{} {inner} {}", format_literal(&quotes.0), format_literal(&quotes.1));
+            self.builder.add_rule("literal-string", &string);
+            // A number, or a word for true, false or nothing.
+            self.builder.add_rule("literal-word", r"[a-zA-Z0-9.+-]+");
+            self.builder.add_rule("literal-key", r"[^:,{}\x5B\x5D\n]+");
+            self.builder.add_rule("literal-member", r#"literal-key ":" space literal-value"#);
+            self.builder.add_rule(
+                "literal-object",
+                r#""{" space (literal-member (space "," space literal-member)*)? space "}""#,
+            );
+            self.builder
+                .add_rule("literal-list", r#""[" space (literal-value (space "," space literal-value)*)? space "]""#);
+            self.builder.add_rule("literal-value", "literal-object | literal-list | literal-string | literal-word");
+        }
+        let words = [Types::NULL, Types::BOOLEAN, Types::NUMBER, Types::INTEGER].iter().any(|&kind| kinds.has(kind));
+        let fitting: Vec<String> =
+            [(kinds.has(Types::OBJECT), "object"), (kinds.has(Types::ARRAY), "list"), (words, "word")]
+                .iter()
+                .filter(|(fits, _)| *fits)
+                .map(|(_, kind)| format!("literal-{kind}"))
+                .collect();
+        if fitting.is_empty() { "literal-value".to_string() } else { choice(&fitting) }
+    }
+
     /// The rule of a value that is not a string: JSON by the property's schema, or, where the form has literals
-    /// of its own, any text up to what follows.
+    /// of its own, one of those of the property's kind.
     fn other_value(&mut self, tool: usize, argument: usize) -> Result<String, String> {
         let name = format!("t{tool}-a{argument}");
-        if self.calls.quotes.is_some() {
-            let stop = self.stop_after(Hole::Other);
-            return Ok(self.builder.add_until(&format!("{name}-literal"), &stop));
+        if let Some(quotes) = self.calls.quotes.clone() {
+            let kinds = self.tools[tool].properties[argument].types;
+            return Ok(self.literal_value(&quotes, kinds));
         }
         let path = ["properties".to_string(), self.tools[tool].properties[argument].name.clone()];
         let parameters = self.tools[tool].parameters.clone();
@@ -570,6 +600,8 @@ pub fn constraint(wire: &Wire, wanted: &Wanted<'_>, prompt: &str) -> Result<Opti
             preserved: preserved(wire),
         }));
     }
+    // The order the model writes a call's arguments in: a grammar in another would keep it from giving some of them.
+    let sorted = wire.spoken.as_ref().or(wire.calls.as_ref()).is_some_and(|calls| calls.sorted);
     let tools: Vec<Tool<'_>> = wanted
         .tools
         .as_array()
@@ -583,7 +615,11 @@ pub fn constraint(wire: &Wire, wanted: &Wanted<'_>, prompt: &str) -> Result<Opti
                 .filter(|p| p.is_object())
                 .cloned()
                 .unwrap_or_else(|| json!({"type": "object", "properties": {}}));
-            let properties = properties(&parameters);
+            let mut properties = properties(&parameters);
+            if sorted {
+                // As jinja sorts them, without regard to case.
+                properties.sort_by_key(|property| property.name.to_lowercase());
+            }
             wanted.allowed.is_none_or(|allowed| allowed.iter().any(|allowed| allowed == name)).then_some(Tool {
                 name,
                 parameters,
@@ -746,6 +782,43 @@ mod tests {
             &must,
             "<do name=\"weather\">\n<arg key=\"city\" text=\"yes\">Oslo</arg>\n<arg key=\"days\" text=\"no\">two</arg>\n</do>\n"
         ));
+    }
+
+    #[test]
+    fn literals_are_held_to_where_they_close_and_to_the_templates_order() {
+        let wire = wire(LITERALS);
+        assert!(wire.calls.as_ref().unwrap().sorted);
+        let tools = json!([
+            {"type": "function", "function": {"name": "add", "parameters": {"type": "object", "required": ["event"], "properties": {
+                "place": {"type": "string"}, "event": {"type": "object", "properties": {"title": {"type": "string"}, "hour": {"type": "integer"}}},
+                "guests": {"type": "array"}, "all": {"type": "boolean"}}}}},
+            {"type": "function", "function": {"name": "items", "parameters": {"type": "object", "properties": {}}}},
+        ]);
+        let wanted = Wanted {
+            tools: &tools,
+            choice: Choice::Required,
+            allowed: None,
+            parallel: false,
+            json_schema: None,
+            thinking: true,
+        };
+        let must = constraint(&wire, &wanted, "").unwrap().unwrap();
+        // Commas, braces and lists inside a value; and `place`, which the schema has first and the model writes last.
+        let call = "[go]add{all:true,event:{at:{days:[1,2]},hour:13,title:<q>Lunch, {with} Ana</q>},guests:[<q>Ana</q>,<q>Bo</q>],place:<q>Luigi's</q>}[/go]";
+        assert!(accepts(&must, call));
+        let asked = Asked { tools: true, apart: true, ..Asked::default() };
+        let read = read_reply(&wire, &asked, "", call).unwrap().calls;
+        let wanted = json!({"all": true, "event": {"at": {"days": [1, 2]}, "hour": 13, "title": "Lunch, {with} Ana"},
+            "guests": ["Ana", "Bo"], "place": "Luigi's"});
+        assert_eq!(Value::Object(read[0].arguments.clone()), wanted);
+        assert!(accepts(&must, "[go]add{event:{}}[/go]"));
+        assert!(accepts(&must, "[go]items{}[/go]"));
+        // An object that does not close, a value of another kind, and an argument that must be given and is not.
+        assert!(!accepts(&must, "[go]add{event:{hour:13,place:<q>Luigi's</q>}[/go]"));
+        assert!(!accepts(&must, "[go]add{event:13}[/go]"));
+        assert!(!accepts(&must, "[go]add{place:<q>Luigi's</q>}[/go]"));
+        // A template that keeps the order given is held to the schema's.
+        assert!(!self::wire(ELEMENTS).calls.unwrap().sorted);
     }
 
     #[test]

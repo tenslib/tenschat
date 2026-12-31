@@ -114,6 +114,9 @@ pub struct Calls {
     /// The marks a string stands between where a value is written as a literal (JSON's are `"`), if they are known:
     /// a value that is an object or a list is read with them, and with keys that need no marks.
     pub quotes: Option<(String, String)>,
+    /// Whether the template writes arguments listed one by one in the order of their names, whatever order they are given in
+    /// (jinja's `dictsort`): the model was then trained to write them so.
+    pub sorted: bool,
     /// Whether the template writes a second call when a turn has two.
     pub several: bool,
     /// Whether the template wants the arguments of an earlier call as JSON text, not as an object.
@@ -794,7 +797,17 @@ fn learn_as(
     // No arguments, and values that are not strings: a template may write these another way, or not at all.
     learn_from(&[Probe { name: "FNAMEONE", id: "callid001", arguments: json!({}) }], false)?;
     let typed = json!({"KEYAA": "VALAA", "KEYNN": 73519, "KEYTT": true, "KEYOO": {"KEYII": "VALII"}, "KEYLL": [73519, 86420], "KEYBB": "VALBB"});
-    learn_from(&[Probe { name: "FNAMEONE", id: "callid001", arguments: typed }], false)?;
+    let typed = [Probe { name: "FNAMEONE", id: "callid001", arguments: typed }];
+    learn_from(&typed, false)?;
+    // The keys of that call are not given in the order of their names: a template that writes them so has sorted them.
+    let sorted = turn(template, special, variables, variant, Some(&typed)).is_some_and(|rendered| {
+        let from = rendered.rfind("FNAMEONE").unwrap_or(0);
+        let places: Vec<Option<usize>> = ["KEYAA", "KEYBB", "KEYLL", "KEYNN", "KEYOO", "KEYTT"]
+            .iter()
+            .map(|key| rendered[from..].find(key))
+            .collect();
+        places.iter().all(Option::is_some) && places.is_sorted()
+    });
     let steps = steps_of(&seen);
     for step in &steps {
         // An empty step is read by what follows it, which only a JSON value or the first name can be.
@@ -856,7 +869,7 @@ fn learn_as(
         let objects = json_values(body, 0, body.len()).into_iter().filter(|(_, _, value)| value.is_object());
         objects.map(|(_, _, value)| value).find(|value| call_keys(value, "FNAMEONE", &text).is_some())
     });
-    Ok(Calls { steps, keys, sample, strings, quotes, several, arguments_as_text: variant.arguments_as_text })
+    Ok(Calls { steps, keys, sample, strings, quotes, sorted, several, arguments_as_text: variant.arguments_as_text })
 }
 
 /// Reads the calls written in `text`: a reply from where the model begins it, or a rendered turn after its header.
@@ -955,7 +968,10 @@ fn first_step<'s>(
         });
     match (best, begun) {
         (Some(whole), Some(begun)) => {
-            Some(if begun.0 < whole.0 || (begun.0 == whole.0 && partial) { begun } else { whole })
+            // Where both begin at one place, the one that says more of the text: a whole reply may stop inside what its
+            // template writes after a call (`{}[end]` of `{}[end][result]`), which is no `{` of a first argument.
+            let further = begun.0 == whole.0 && (partial || begun.1 > whole.1);
+            Some(if begun.0 < whole.0 || further { begun } else { whole })
         }
         (whole, begun) => whole.or(begun),
     }
@@ -2249,6 +2265,22 @@ mod tests {
         let read = read(&calls, "[go]weather{city:<q>Oslo</q>,opts:{deep:[1,2],unit:<q>c</q>},wet:true}[/go]").unwrap();
         let wanted = json!({"city": "Oslo", "opts": {"deep": [1, 2], "unit": "c"}, "wet": true});
         assert_eq!(Value::Object(read[0].arguments.clone()), wanted);
+    }
+
+    #[test]
+    fn a_call_without_arguments_is_read_where_the_reply_stops() {
+        // A template that writes the opening of the results right after the calls, which the model leaves to the program.
+        let (_, calls) = learned(&LITERALS.replace("[/go]{% endfor %}", "[/go]{% endfor %}[result]"));
+        for text in ["[go]items{}[/go][result]", "[go]items{}[/go]", "[go]items{}"] {
+            let read = read(&calls, text).unwrap();
+            assert_eq!(
+                (read.len(), read[0].name.as_str(), read[0].arguments.len(), read[0].whole),
+                (1, "items", 0, true),
+                "{text}"
+            );
+        }
+        let read = read(&calls, "[go]items{of:<q>soap</q>}[/go]").unwrap();
+        assert_eq!(Value::Object(read[0].arguments.clone()), json!({"of": "soap"}));
     }
 
     #[test]
